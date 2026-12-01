@@ -40,6 +40,8 @@
   let isDemo = false;
   let filter = 'all';
   let view = 'overview';
+  let plannerOffset = 0;
+  const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
   let toastTimeout;
   let confirmResolve;
   let lastDate = C.localDateKey();
@@ -120,15 +122,18 @@
 
   function setView(next) {
     view = next; document.body.dataset.view = view;
-    const labels = { overview:'学习总览', tasks:'课程任务', focus:'专注时光', data:'数据与备份' };
-    const titles = { overview:'今天，也从容一点。', tasks:'每一件事，都有着落。', focus:'此刻，只做一件事。', data:'把进步，好好保存。' };
-    const descriptions = { overview:'理清手头的任务，把时间留给重要的事。', tasks:'整理课程任务，让截止日期不再措手不及。', focus:'关掉分心的念头，给自己一段完整的时间。', data:'定期备份，为每一份努力留下记录。' };
+    const labels = { overview:'学习总览', tasks:'课程任务', planner:'周计划', focus:'专注时光', data:'数据与备份' };
+    const titles = { overview:'今天，也从容一点。', tasks:'每一件事，都有着落。', planner:'课程周计划', focus:'此刻，只做一件事。', data:'把进步，好好保存。' };
+    const descriptions = { overview:'理清手头的任务，把时间留给重要的事。', tasks:'整理课程任务，让截止日期不再措手不及。', planner:'按截止日期查看本周的课程任务。', focus:'关掉分心的念头，给自己一段完整的时间。', data:'定期备份，为每一份努力留下记录。' };
     $('view-label').textContent = labels[view]; $('page-title').textContent = titles[view]; $('page-description').textContent = descriptions[view];
-    $('overview-stats').hidden = view === 'data' || view === 'focus';
-    $('dashboard').hidden = view === 'data'; $('data-panel').hidden = view !== 'data';
+    $('overview-stats').hidden = view !== 'overview' && view !== 'tasks';
+    $('dashboard').hidden = view === 'data' || view === 'planner';
+    $('data-panel').hidden = view !== 'data';
+    $('week-planner').hidden = view !== 'planner';
     $('tasks-panel').hidden = view === 'focus'; $('right-column').hidden = view === 'tasks';
     $('add-task').hidden = view === 'data' || view === 'focus';
     document.querySelectorAll('[data-view]').forEach(el => { if (el.tagName === 'BUTTON') { el.classList.toggle('active', el.dataset.view === view); if (el.dataset.view === view) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); } });
+    if (view === 'planner') renderPlanner();
   }
   document.querySelectorAll('button[data-view]').forEach(button => { button.onclick = () => { setView(button.dataset.view); }; });
   document.querySelector('.brand').onclick = event => { event.preventDefault(); setView('overview'); };
@@ -163,7 +168,54 @@
     $('week-chart').querySelectorAll('.chart-bar').forEach((el,i) => { el.style.height = Math.max(3, Math.round(stats.week[i].minutes/max*100)) + '%'; });
     $('week-chart').setAttribute('aria-label', stats.week.map(d => d.date + '：' + d.minutes + '分钟').join('；'));
     renderTasks(); renderTimer();
+    if (view === 'planner') renderPlanner();
   }
+
+  function plannerDateLabel(key, includeYear = false) {
+    const [year, month, day] = key.split('-').map(Number);
+    return (includeYear ? `${year}年` : '') + `${month}月${day}日`;
+  }
+  function renderPlanner() {
+    const today = C.localDateKey();
+    const plan = C.getWeeklyPlan(state.tasks, today, plannerOffset);
+    $('planner-range').textContent = `${plannerDateLabel(plan.start, true)} 至 ${plannerDateLabel(plan.end, plan.start.slice(0, 4) !== plan.end.slice(0, 4))}`;
+    $('planner-today').disabled = plannerOffset === 0;
+    let total = 0;
+    let completed = 0;
+    const priorities = { high:'重要', medium:'普通', low:'较低' };
+    $('planner-grid').innerHTML = plan.days.map(({date, tasks}, index) => {
+      const dayLabel = plannerDateLabel(date);
+      total += tasks.length;
+      const rows = tasks.map(task => {
+        if (task.completed) completed++;
+        const status = task.completed ? '已完成' : priorities[task.priority];
+        const course = task.course ? `<span class="planner-task-course">${esc(task.course)}</span>` : '';
+        return `<li><button type="button" class="planner-task${task.completed ? ' is-completed' : ''}" data-planner-task="${esc(task.id)}" aria-label="${esc('编辑任务：' + task.title + '，' + status)}">
+          <span class="planner-task-title">${esc(task.title)}</span>
+          <span class="planner-task-meta">${course}<span class="priority ${task.priority}">${status}</span></span>
+        </button></li>`;
+      }).join('');
+      return `<article class="planner-day${date === today ? ' is-today' : ''}">
+        <h3 class="planner-day-heading"><span>${weekdays[index]}${date === today ? ' · 今天' : ''}</span><time datetime="${date}">${dayLabel}</time></h3>
+        <p class="planner-day-count">${tasks.length} 项</p>
+        ${rows ? `<ul class="planner-task-list">${rows}</ul>` : '<p class="planner-empty">无到期任务</p>'}
+        <button type="button" class="planner-add" data-planner-date="${date}" aria-label="在${dayLabel}新建任务">${icon('plus')}添加任务</button>
+      </article>`;
+    }).join('');
+    const unscheduled = state.tasks.filter(task => !task.dueDate && !task.completed).length;
+    const unscheduledMessage = unscheduled ? `，另有 ${unscheduled} 项待办未设截止日期` : '';
+    $('planner-summary').textContent = `所选周有 ${total} 项任务，已完成 ${completed} 项${unscheduledMessage}。`;
+  }
+  $('planner-prev').onclick = () => { plannerOffset--; renderPlanner(); };
+  $('planner-next').onclick = () => { plannerOffset++; renderPlanner(); };
+  $('planner-today').onclick = () => { plannerOffset = 0; renderPlanner(); };
+  $('planner-grid').onclick = event => {
+    const button = event.target.closest('button[data-planner-date], button[data-planner-task]');
+    if (!button) return;
+    if (button.dataset.plannerDate) return openTask(null, button.dataset.plannerDate);
+    const task = state.tasks.find(item => item.id === button.dataset.plannerTask);
+    if (task) openTask(task);
+  };
   function dueLabel(task) {
     const days = C.daysUntil(task.dueDate);
     if (days === null) return '<span class="due-tag">未设截止</span>';
@@ -202,13 +254,18 @@
       if (change(next => { next.tasks = next.tasks.filter(t => t.id !== task.id); })) toast('任务已删除。');
     }
   };
-  function openTask(task) {
+  function openTask(task, defaultDueDate = '') {
     $('task-form').reset(); $('task-error').textContent = ''; $('task-id').value = task ? task.id : '';
     $('task-dialog-title').textContent = task ? '编辑任务' : '新建任务';
     if (task) { $('task-title').value = task.title; $('task-course').value = task.course; $('task-due').value = task.dueDate; $('task-priority').value = task.priority; }
+    else $('task-due').value = defaultDueDate;
     $('task-dialog').showModal(); $('task-title').focus();
   }
-  $('add-task').onclick = () => openTask();
+  $('add-task').onclick = () => {
+    if (view !== 'planner') return openTask();
+    const today = C.localDateKey();
+    openTask(null, plannerOffset === 0 ? today : C.getWeeklyPlan([], today, plannerOffset).start);
+  };
   $('task-form').onsubmit = event => {
     event.preventDefault();
     try {

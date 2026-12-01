@@ -19,6 +19,7 @@
     <nav class="navigation" aria-label="主要导航">
       <button class="nav-item active" data-view="overview"><span data-icon="grid"></span>学习总览</button>
       <button class="nav-item" data-view="tasks"><span data-icon="list"></span>课程任务<span class="nav-count" id="nav-count">0</span></button>
+      <button class="nav-item" data-view="planner" type="button" title="周计划"><span data-icon="calendar"></span>周计划</button>
       <button class="nav-item" data-view="focus"><span data-icon="clock"></span>专注时光</button>
       <button class="nav-item" data-view="data"><span data-icon="archive"></span>数据与备份</button>
     </nav>
@@ -49,6 +50,20 @@
         <section class="panel week-panel" id="week-panel" aria-labelledby="week-heading"><div class="panel-heading"><h2 id="week-heading">最近七天</h2><span class="subtle">专注足迹</span></div><div class="week-total"><strong id="week-total">0</strong><span>分钟 / 近七天</span><span class="mini-leaf" data-icon="leaf"></span></div><div id="week-chart" class="week-chart" role="img" aria-label="最近七天学习统计"></div><p class="chart-caption">稳定地前进，比偶尔冲刺更有力量。</p></section>
       </div>
     </div>
+    <section id="week-planner" class="panel planner-panel" aria-labelledby="planner-heading" hidden>
+      <div class="planner-header">
+        <div class="planner-header-content">
+          <h2 id="planner-heading" class="planner-range"><span id="planner-range" aria-live="polite" aria-atomic="true">本周</span></h2>
+          <p id="planner-summary" class="planner-summary"></p>
+        </div>
+        <div class="planner-controls" role="group" aria-label="切换周计划">
+          <button type="button" class="button secondary" id="planner-prev" aria-controls="planner-grid">上周</button>
+          <button type="button" class="button secondary" id="planner-today" aria-controls="planner-grid">本周</button>
+          <button type="button" class="button secondary" id="planner-next" aria-controls="planner-grid">下周</button>
+        </div>
+      </div>
+      <div id="planner-grid" class="planner-grid"></div>
+    </section>
     <section id="data-panel" class="panel data-panel" hidden><div class="panel-heading"><div><h2>你的数据，由你保管。</h2><p>记录只保存在当前浏览器中，建议定期导出备份。</p></div><span data-icon="shield"></span></div><div class="data-actions"><article><span class="data-icon" data-icon="download"></span><h3>导出完整备份</h3><p>将任务、专注记录和设置保存为 JSON 文件，方便迁移和恢复。</p><button class="button primary" id="backup-export">导出 JSON 备份</button></article><article><span class="data-icon" data-icon="upload"></span><h3>恢复已有备份</h3><p>导入课序的 JSON 备份。导入将替换当前数据，请先做好备份。</p><button class="button secondary" id="backup-import">选择备份文件</button><input type="file" accept=".json,application/json" id="backup-file" hidden></article></div><div class="data-info"><h3>关于本地存储</h3><p>课序没有服务器账号，不上传学习记录。清理浏览器数据、更换浏览器或更改访问地址可能会让原有记录不可见。请使用完整备份迁移数据；CSV 仅用于查看任务清单。</p><p>浏览器隐私模式和部分本地文件环境可能禁用存储，应用会明确提示。不要把唯一一份学习记录留在浏览器中。</p></div><div class="data-bottom"><button class="text-button" id="load-demo">载入示例数据</button><button class="text-button danger" id="clear-all">清空全部数据</button></div></section>
     <footer class="page-footer"><span>课序 ClassFlow<span class="footer-dot">·</span>让学习有条理</span><span>免费开源<span class="footer-dot">·</span>MIT License<span class="footer-dot">·</span>v1.0.0</span></footer>
   </main>
