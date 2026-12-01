@@ -1,4 +1,4 @@
-/* ClassFlow v1.0.0 — MIT License. Pure data and date utilities. */
+/* ClassFlow — MIT License. Pure data and date utilities. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -7,7 +7,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const LIMITS = Object.freeze({ tasks: 10000, sessions: 50000, title: 120, course: 60, id: 80 });
   const DAY_MS = 86400000;
   const PRIORITIES = ['high', 'medium', 'low'];
@@ -152,6 +152,9 @@
     return (Date.UTC(target[0], target[1] - 1, target[2]) - Date.UTC(today[0], today[1] - 1, today[2])) / DAY_MS;
   }
 
+  const priorityCompare = (a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
+  const createdCompare = (a, b) => b.createdAt.localeCompare(a.createdAt);
+
   function filterTasks(tasks, options = {}, now = new Date()) {
     const { query = '', filter = 'all', course = '', sort = 'due' } = options;
     const needle = String(query).trim().toLocaleLowerCase();
@@ -165,13 +168,39 @@
       return true;
     });
     const dueCompare = (a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99');
-    const priorityCompare = (a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
-    const createdCompare = (a, b) => b.createdAt.localeCompare(a.createdAt);
     return result.sort((a, b) => {
       if (sort === 'priority') return priorityCompare(a, b) || dueCompare(a, b) || createdCompare(a, b);
       if (sort === 'created') return createdCompare(a, b) || dueCompare(a, b);
       return dueCompare(a, b) || priorityCompare(a, b) || createdCompare(a, b);
     });
+  }
+
+  function getWeeklyPlan(tasks, anchorDateKey, weekOffset = 0) {
+    const parts = validDateParts(anchorDateKey);
+    if (!parts) fail('周计划的参考日期无效');
+    if (!Number.isSafeInteger(weekOffset)) fail('周计划偏移量必须是整数');
+
+    // UTC represents date keys rather than instants, so even a DST week has seven equal steps.
+    const [year, month, day] = parts;
+    const anchor = new Date(Date.UTC(year, month - 1, day));
+    const daysSinceMonday = (anchor.getUTCDay() + 6) % 7;
+    const start = anchor.getTime() + (weekOffset * 7 - daysSinceMonday) * DAY_MS;
+    const end = start + 6 * DAY_MS;
+    if (start < Date.UTC(1000, 0, 1) || end > Date.UTC(9999, 11, 31)) fail('周计划超出可用日期范围');
+
+    const days = Array.from({ length: 7 }, (_, index) => ({
+      date: new Date(start + index * DAY_MS).toISOString().slice(0, 10),
+      tasks: []
+    }));
+    const buckets = new Map(days.map(item => [item.date, item.tasks]));
+    for (const task of tasks) {
+      const bucket = buckets.get(task.dueDate);
+      if (bucket) bucket.push(task);
+    }
+    for (const day of days) {
+      day.tasks.sort((a, b) => Number(a.completed) - Number(b.completed) || priorityCompare(a, b) || createdCompare(a, b));
+    }
+    return { start: days[0].date, end: days[6].date, days };
   }
 
   function getStats(state, now = new Date()) {
@@ -218,5 +247,5 @@
     return '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
   }
 
-  return Object.freeze({ VERSION, LIMITS, createEmptyState, normalizeState, validateTask, localDateKey, daysUntil, filterTasks, getStats, toCSV });
+  return Object.freeze({ VERSION, LIMITS, createEmptyState, normalizeState, validateTask, localDateKey, daysUntil, filterTasks, getWeeklyPlan, getStats, toCSV });
 }));

@@ -64,6 +64,9 @@ function createHarness({ storage = new Map([[STATE_KEY, JSON.stringify(oneMinute
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   for (const match of html.matchAll(/<([a-z][a-z0-9-]*)\b[^>]*\bid="([^"]+)"[^>]*>/gi)) elements.set(match[2], new Element(match[1], match[2]));
   const filters = ['all', 'today', 'week', 'completed'].map(filter => { const el = new Element('button'); el.dataset.filter = filter; return el; });
+  const navButtons = Array.from(html.matchAll(/<button\b[^>]*\bdata-view="([^"]+)"[^>]*>/g), match => {
+    const el = new Element('button'); el.dataset.view = match[1]; return el;
+  });
   const brand = new Element('a');
   const documentListeners = {};
   const windowListeners = {};
@@ -71,7 +74,7 @@ function createHarness({ storage = new Map([[STATE_KEY, JSON.stringify(oneMinute
   const body = new Element('body');
   const document = {
     body, title: '', getElementById: id => { assert.ok(elements.has(id), 'Missing fixture element: ' + id); return elements.get(id); },
-    querySelectorAll: selector => selector === '[data-filter]' ? filters : [],
+    querySelectorAll: selector => selector === '[data-filter]' ? filters : ['[data-view]', 'button[data-view]'].includes(selector) ? navButtons : [],
     querySelector: selector => selector === '.brand' ? brand : filters.find(el => selector === '[data-filter="' + el.dataset.filter + '"]') || null,
     createElement: tag => new Element(tag), createTextNode: text => ({ textContent: text }),
     addEventListener: (name, handler) => { (documentListeners[name] ||= []).push(handler); }
@@ -102,6 +105,7 @@ function createHarness({ storage = new Map([[STATE_KEY, JSON.stringify(oneMinute
   const result = {
     elements, storage, clock,
     click: id => elements.get(id).click(),
+    view: name => navButtons.find(button => button.dataset.view === name).click(),
     tick(ms = 0) { clock.now += ms; for (const handler of intervals) handler(); },
     emit(name, event) { for (const handler of windowListeners[name] || []) handler(event); },
     data() { return JSON.parse(storage.get(STATE_KEY)); },
@@ -193,6 +197,41 @@ test('a focus ending amid a remote change is saved when loading the latest data'
   assert.equal(app.data().tasks[0].id, 'remote');
   assert.equal(app.data().sessions.length, 1);
   assert.equal(app.data().sessions[0].completedAt, new Date(app.clock.now).toISOString());
+});
+
+test('weekly planner shows the selected week and saves a task to the chosen day', () => {
+  const initial = oneMinuteState();
+  initial.tasks = [
+    { ...makeTask('this-week', '本周的实验'), dueDate: '2026-12-04' },
+    { ...makeTask('next-week', '下周的作业'), dueDate: '2026-12-09' },
+    makeTask('unscheduled', '没有截止日期的复习')
+  ];
+  const storage = new Map([[STATE_KEY, JSON.stringify(initial)]]);
+  const app = createHarness({ storage, now: Date.parse('2026-12-02T12:00:00.000Z') });
+  const grid = app.elements.get('planner-grid');
+
+  app.view('planner');
+  assert.equal(app.elements.get('week-planner').hidden, false);
+  assert.equal(app.elements.get('dashboard').hidden, true);
+  assert.match(grid.innerHTML, /本周的实验/);
+  assert.doesNotMatch(grid.innerHTML, /下周的作业|没有截止日期的复习/);
+  assert.match(app.elements.get('planner-summary').textContent, /1 项待办未设截止日期/);
+
+  app.click('planner-next');
+  assert.match(grid.innerHTML, /下周的作业/);
+  assert.doesNotMatch(grid.innerHTML, /本周的实验/);
+  const selectedDate = grid.innerHTML.match(/data-planner-date="(2026-12-10)"/)[1];
+  grid.onclick({ target: { closest: () => ({ dataset: { plannerDate: selectedDate } }) } });
+  assert.equal(app.elements.get('task-due').value, '2026-12-10');
+  app.elements.get('task-title').value = '课程周计划新任务';
+  app.elements.get('task-priority').value = 'medium';
+  app.elements.get('task-form').onsubmit({ preventDefault() {} });
+  assert.equal(app.data().tasks.find(task => task.title === '课程周计划新任务').dueDate, '2026-12-10');
+  assert.match(grid.innerHTML, /课程周计划新任务/);
+
+  app.click('planner-today');
+  assert.match(grid.innerHTML, /本周的实验/);
+  assert.doesNotMatch(grid.innerHTML, /课程周计划新任务/);
 });
 
 test('portable build loads core before app after DOMContentLoaded and supports a complete focus', () => {
