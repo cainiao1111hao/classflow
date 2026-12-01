@@ -87,6 +87,8 @@ git push -u origin main
 
 不要把草稿链接、仅自己可见的地址或本地 `E:\` 路径当作公开下载链接。
 
+后续发布时，在发布 PR 中同步更新 `package.json`、`core.js`、页面版本号、README 和 `CHANGELOG.md`。版本更新合并到 `main` 后，GitHub Actions 会测试、构建并创建 Release，附上 `classflow.html`。在发布页检查版本说明和附件后，再分享下载链接。
+
 ## 4. 在 GitHub Discussions 发帖
 
 1. 在仓库 **Settings → General → Features** 中启用 **Discussions**。如果界面打开欢迎帖表单，可以用发布文案创建首帖。参见 [GitHub Discussions 快速入门](https://docs.github.com/en/discussions/quickstart)。

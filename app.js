@@ -1,4 +1,4 @@
-/* ClassFlow v1.0.0 — MIT License. No external dependencies or network requests. */
+/* ClassFlow — MIT License. No external dependencies or network requests. */
 (function () {
   'use strict';
   const C = window.ClassFlowCore;

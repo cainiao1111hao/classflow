@@ -1,0 +1,103 @@
+name: Publish ClassFlow release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: classflow-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.notes.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run tests
+        run: npm test
+      - name: Build portable HTML
+        run: npm run build
+      - name: Read the version and release notes
+        id: notes
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'package.json must contain a stable version number.' >&2
+            exit 1
+          fi
+          awk -v heading="## [$version]" '
+            /^## / { if (found) exit; found = ($0 == heading || index($0, heading " - ") == 1); next }
+            found { print }
+          ' CHANGELOG.md > dist/release-notes.md
+          if ! grep -q '[^[:space:]]' dist/release-notes.md; then
+            echo "Missing release notes for v$version in CHANGELOG.md." >&2
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classflow-release
+          path: |
+            dist/classflow.html
+            dist/release-notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: classflow-release
+          path: release
+      - name: Publish release and attach offline HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [[ "$draft" == 'true' ]]; then
+              echo "Release $TAG already exists as a draft. Review it before publishing." >&2
+              exit 1
+            fi
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+
+          ref="refs/tags/$TAG"
+          refs=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}")
+          existing_sha=$(printf '%s\n' "$refs" | awk -v ref="$ref" '
+            $2 == ref { direct = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print (peeled ? peeled : direct) }
+          ')
+          if [[ -n "$existing_sha" && "$existing_sha" != "$GITHUB_SHA" ]]; then
+            echo "Tag $TAG points to a different commit." >&2
+            exit 1
+          fi
+          if [[ -z "$existing_sha" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST \
+              --raw-field "ref=$ref" --raw-field "sha=$GITHUB_SHA" > /dev/null
+          fi
+
+          gh release create "$TAG" release/classflow.html \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ClassFlow $TAG" --notes-file release/release-notes.md

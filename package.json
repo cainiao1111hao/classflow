@@ -1,6 +1,6 @@
 {
   "name": "classflow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "课序：零依赖、离线优先的课程任务与专注助手",
   "license": "MIT",

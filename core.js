@@ -1,4 +1,4 @@
-/* ClassFlow v1.0.0 — MIT License. Pure data and date utilities. */
+/* ClassFlow — MIT License. Pure data and date utilities. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -7,7 +7,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const LIMITS = Object.freeze({ tasks: 10000, sessions: 50000, title: 120, course: 60, id: 80 });
   const DAY_MS = 86400000;
   const PRIORITIES = ['high', 'medium', 'low'];
