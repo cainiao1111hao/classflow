@@ -376,11 +376,28 @@
     } catch (error) { toast('未导入：' + (error instanceof SyntaxError ? '文件不是有效的 JSON 备份。' : error.message)); }
     finally { $('backup-file').value=''; }
   };
-  async function clearData(onlyDemo) {
-    if (!await confirmAction(onlyDemo?'清空示例数据？':'清空全部数据？','任务、专注记录和设置会全部清空。此操作无法撤销，请先导出备份。','确认清空')) return;
+  $('clear-demo').onclick = async () => {
+    if (!isDemo) return;
+    const confirmed = await confirmAction(
+      '清空示例数据？',
+      '将删除预置的示例任务（含你编辑过的示例）和示例专注记录。你新建的任务、实际专注记录和计时设置会保留。',
+      '清空示例'
+    );
+    if (!confirmed) return;
+    // Sample IDs survive task edits and page reloads. A personal task may share a sample's title.
+    const saved = change(next => {
+      next.tasks = next.tasks.filter(task => !/^demo-task-\d+$/.test(task.id));
+      next.sessions = next.sessions.filter(session => !/^demo-session-\d+$/.test(session.id));
+    });
+    if (saved) {
+      setDemo(false);
+      toast('示例已清空，个人记录和设置已保留。');
+    }
+  };
+  $('clear-all').onclick = async () => {
+    if (!await confirmAction('清空全部数据？','任务、专注记录和设置会全部清空。此操作无法撤销，请先导出备份。','确认清空')) return;
     if (saveState(C.createEmptyState(),true)) { setDemo(false); resetTimer('focus'); $('search').value=''; filter='all'; document.querySelector('[data-filter="all"]').click(); render(); toast('数据已清空，可以重新开始了。'); }
-  }
-  $('clear-all').onclick = () => clearData(false); $('clear-demo').onclick = () => clearData(true);
+  };
   async function loadDemo() {
     if (state.tasks.length || state.sessions.length || lastRaw !== null || storageMode==='corrupt' || storageMode==='conflict') {
       if (!await confirmAction('载入示例并替换当前数据？','示例数据仅供体验，将替换当前任务、专注记录和设置。请先导出备份。','载入示例')) return;
