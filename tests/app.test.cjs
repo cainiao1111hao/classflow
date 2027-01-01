@@ -170,6 +170,56 @@ test('backup recovery requires confirmation and invalid backups preserve current
   assert.equal(app.data().tasks[0].title, '备份中的任务');
 });
 
+test('clearing examples keeps personal tasks, focus records, settings and a running timer', async () => {
+  const app = createHarness({ storage: new Map() });
+  await app.click('load-demo');
+  const sample = app.data();
+  assert.ok(sample.tasks.length && sample.sessions.length);
+  app.fillTask(sample.tasks[0].title);
+  const personal = app.data().tasks.at(-1);
+  app.elements.get('focus-minutes').value = '1';
+  app.elements.get('break-minutes').value = '3';
+  await app.elements.get('settings-form').onsubmit({ preventDefault() {} });
+  app.elements.get('focus-task').value = personal.id;
+  app.click('timer-toggle');
+  app.tick(60000);
+  const session = app.data().sessions.at(-1);
+  assert.equal(session.taskId, personal.id);
+  app.click('mode-focus');
+  app.click('timer-toggle');
+  app.tick(15000);
+
+  const before = app.storage.get(STATE_KEY);
+  const cancelled = app.click('clear-demo');
+  app.click('confirm-cancel');
+  await cancelled;
+  assert.equal(app.storage.get(STATE_KEY), before);
+  const clear = app.click('clear-demo');
+  app.click('confirm-ok');
+  await clear;
+  assert.deepEqual(app.data().tasks, [personal]);
+  assert.deepEqual(app.data().sessions, [session]);
+  assert.deepEqual(app.data().settings, { focusMinutes: 1, breakMinutes: 3 });
+  assert.equal(app.elements.get('demo-banner').hidden, true);
+  app.tick(45000);
+  assert.equal(app.data().sessions.length, 2);
+  const reopened = createHarness({ storage: app.storage });
+  assert.equal(reopened.elements.get('demo-banner').hidden, true);
+  assert.deepEqual(reopened.data().tasks, [personal]);
+});
+
+test('a stale example cleanup cannot overwrite work restored in a different tab', async () => {
+  const app = createHarness({ storage: new Map() });
+  await app.click('load-demo');
+  const clear = app.click('clear-demo');
+  const updated = JSON.stringify({ ...oneMinuteState(), tasks: [makeTask('remote')] });
+  app.storage.set(STATE_KEY, updated);
+  app.click('confirm-ok');
+  await clear;
+  assert.equal(app.storage.get(STATE_KEY), updated);
+  assert.ok(app.elements.get('storage-warning').querySelector('button'));
+});
+
 test('a remote tab update blocks stale task edits until the latest data is loaded', () => {
   const app = createHarness();
   const remote = oneMinuteState(); remote.tasks.push(makeTask('remote', '另一个标签的任务'));
