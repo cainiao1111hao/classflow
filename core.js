@@ -203,21 +203,38 @@
     return { start: days[0].date, end: days[6].date, days };
   }
 
-  function getStats(state, now = new Date()) {
-    const today = localDateKey(now);
+  function getFocusReport(sessions, now = new Date(), { includeDemo = false } = {}) {
+    let excluded = 0;
     const week = [];
     for (let offset = 6; offset >= 0; offset--) {
       const day = new Date(now.getTime());
       // Midday avoids DST changes that happen around midnight.
       day.setHours(12, 0, 0, 0);
       day.setDate(day.getDate() - offset);
-      week.push({ date: localDateKey(day), label: ['日', '一', '二', '三', '四', '五', '六'][day.getDay()], minutes: 0 });
+      week.push({ date: localDateKey(day), label: ['日', '一', '二', '三', '四', '五', '六'][day.getDay()], count: 0, minutes: 0 });
     }
     const buckets = new Map(week.map(item => [item.date, item]));
-    for (const session of state.sessions) {
+    for (const session of sessions) {
       const bucket = buckets.get(localDateKey(new Date(session.completedAt)));
-      if (bucket) bucket.minutes += session.minutes;
+      if (!bucket) continue;
+      if (!includeDemo && session.id.startsWith('demo-session-')) {
+        excluded++;
+        continue;
+      }
+      bucket.count++;
+      bucket.minutes += session.minutes;
     }
+    return {
+      week, excluded,
+      activeDays: week.filter(day => day.count > 0).length,
+      count: week.reduce((sum, day) => sum + day.count, 0),
+      minutes: week.reduce((sum, day) => sum + day.minutes, 0)
+    };
+  }
+
+  function getStats(state, now = new Date()) {
+    const today = localDateKey(now);
+    const report = getFocusReport(state.sessions, now, { includeDemo: true });
     const total = state.tasks.length;
     const completed = state.tasks.filter(task => task.completed).length;
     const pending = state.tasks.filter(task => !task.completed);
@@ -227,25 +244,36 @@
       completed,
       overdue: pending.filter(task => { const days = daysUntil(task.dueDate, now); return days !== null && days < 0; }).length,
       todayDue: pending.filter(task => task.dueDate === today).length,
-      todayMinutes: buckets.get(today).minutes,
-      weekMinutes: week.reduce((sum, day) => sum + day.minutes, 0),
+      todayMinutes: report.week[6].minutes,
+      weekMinutes: report.minutes,
       completionRate: total ? Math.round(completed / total * 100) : 0,
-      week
+      week: report.week
     };
   }
 
-  function toCSV(tasks) {
-    const priorities = { high: '高', medium: '中', low: '低' };
+  function csvRows(rows) {
     function cell(value) {
       let text = value === null || value === undefined ? '' : String(value);
       // Excel/LibreOffice may evaluate formulas even in quoted CSV fields.
       if (/^[\s\uFEFF]*[=+\-@]/u.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
       return '"' + text.replace(/"/g, '""') + '"';
     }
-    const rows = [['任务名称', '课程', '截止日期', '优先级', '状态', '创建时间', '完成时间']];
-    for (const task of tasks) rows.push([task.title, task.course, task.dueDate, priorities[task.priority], task.completed ? '已完成' : '待办', task.createdAt, task.completedAt]);
     return '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
   }
 
-  return Object.freeze({ VERSION, LIMITS, createEmptyState, normalizeState, validateTask, localDateKey, daysUntil, filterTasks, getWeeklyPlan, getStats, toCSV });
+  function focusReportCSV(report) {
+    return csvRows([
+      ['日期', '星期', '专注次数', '专注分钟数'],
+      ...report.week.map(day => [day.date, '星期' + day.label, day.count, day.minutes])
+    ]);
+  }
+
+  function toCSV(tasks) {
+    const priorities = { high: '高', medium: '中', low: '低' };
+    const rows = [['任务名称', '课程', '截止日期', '优先级', '状态', '创建时间', '完成时间']];
+    for (const task of tasks) rows.push([task.title, task.course, task.dueDate, priorities[task.priority], task.completed ? '已完成' : '待办', task.createdAt, task.completedAt]);
+    return csvRows(rows);
+  }
+
+  return Object.freeze({ VERSION, LIMITS, createEmptyState, normalizeState, validateTask, localDateKey, daysUntil, filterTasks, getWeeklyPlan, getStats, getFocusReport, focusReportCSV, toCSV });
 }));

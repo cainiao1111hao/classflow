@@ -273,3 +273,34 @@ test('static server exposes only named assets and rejects private paths and writ
   const head = await request('/app.js', 'HEAD'); assert.equal(head.status, 200); assert.equal(head.body, '');
   const post = await request('/', 'POST'); assert.equal(post.status, 405); assert.equal(post.headers.allow, 'GET, HEAD');
 });
+
+test('open report refreshes after focus completion and at local midnight', () => {
+  const app = createHarness({ now: new Date(2026, 11, 31, 23, 58).getTime() });
+  const get = id => app.elements.get(id);
+  app.click('timer-toggle');
+  app.click('open-report');
+  assert.equal(get('report-dialog').open, true);
+  assert.equal(get('export-report').disabled, true);
+  app.tick(60000);
+  assert.equal(get('report-count').textContent, '1');
+  assert.equal(get('report-minutes').textContent, '1');
+  assert.equal(get('report-days').textContent, '1');
+  assert.equal(get('export-report').disabled, false);
+  const before = app.storage.get(STATE_KEY);
+  app.tick(60000);
+  assert.equal(get('report-range').textContent, '2026-12-26 至 2027-01-01');
+  assert.match(get('report-rows').innerHTML, /01\/01<span>今天<\/span><\/th><td>0<\/td>/);
+  app.click('export-report');
+  assert.equal(get('report-dialog').open, false);
+  assert.equal(app.storage.get(STATE_KEY), before);
+});
+
+test('demo-only report explains the exclusion and disables export', () => {
+  const data = oneMinuteState();
+  data.sessions.push({ id: 'demo-session-1', taskId: null, taskTitle: '示例', minutes: 25, completedAt: '2026-11-24T04:00:00.000Z' });
+  const app = createHarness({ storage: new Map([[STATE_KEY, JSON.stringify(data)]]) });
+  app.click('open-report');
+  assert.match(app.elements.get('report-note').textContent, /已排除 1 条示例记录/);
+  assert.equal(app.elements.get('report-minutes').textContent, '0');
+  assert.equal(app.elements.get('export-report').disabled, true);
+});
