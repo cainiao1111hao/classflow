@@ -160,3 +160,35 @@ test('CSV is BOM-prefixed, escapes quotes/newlines and neutralizes spreadsheet f
   assert.ok(csv.includes('"\'  @SUM(1)"'));
   assert.ok(csv.endsWith('\r\n'));
 });
+
+test('focus report uses seven local dates across New Year and excludes demo sessions', () => {
+  const now = new Date(2027, 0, 1, 12);
+  const entries = [
+    session('before', new Date(2026, 11, 25, 23, 59).toISOString()),
+    session('start', new Date(2026, 11, 26, 0, 0).toISOString(), 10),
+    session('demo-session-6', now.toISOString(), 45),
+    session('demo-session-old', new Date(2026, 11, 20).toISOString()),
+    session('one', new Date(2027, 0, 1, 0, 0).toISOString(), 15),
+    session('two', now.toISOString(), 25),
+    session('outside', new Date(2027, 0, 2).toISOString())
+  ];
+  const report = core.getFocusReport(entries, now);
+  assert.equal(report.excluded, 1);
+  assert.equal(report.activeDays, 2);
+  assert.equal(report.count, 3);
+  assert.equal(report.minutes, 50);
+  assert.deepEqual(report.week.map(day => day.minutes), [10, 0, 0, 0, 0, 0, 40]);
+  assert.equal(core.getStats({ tasks: [], sessions: entries }, now).weekMinutes, 95);
+});
+
+test('focus CSV includes empty days and no task names or IDs', () => {
+  const now = new Date(2027, 0, 1, 12);
+  const entry = { ...session('private-id', now.toISOString()), taskTitle: '私人任务', taskId: 'secret' };
+  const csv = core.focusReportCSV(core.getFocusReport([entry], now));
+  const rows = csv.trimEnd().split('\r\n');
+  assert.equal(rows.length, 8);
+  assert.equal(rows[0], '\uFEFF"日期","星期","专注次数","专注分钟数"');
+  assert.equal(rows[1], '"2026-12-26","星期六","0","0"');
+  assert.equal(rows[7], '"2027-01-01","星期五","1","25"');
+  assert.doesNotMatch(csv, /私人任务|private-id|secret/);
+});

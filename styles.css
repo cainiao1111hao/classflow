@@ -202,3 +202,48 @@ body[data-view="tasks"] .dashboard{grid-template-columns:minmax(0,1fr)}body[data
     text-align: center;
   }
 }
+
+/* Seven-day focus report */
+#report-dialog .dialog-heading { margin-bottom: 18px; }
+#report-range, #report-note { font-size: .8rem; color: #53675e; line-height: 1.6; }
+#report-range { margin: 5px 0 0; font-variant-numeric: tabular-nums; }
+#report-note { margin: 14px 0 0; }
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 0 14px;
+  padding: 14px 0;
+  border-radius: 12px;
+  background: #eef6ef;
+  color: #39634f;
+  text-align: center;
+  font-size: .78rem;
+}
+.report-summary div + div { border-left: 1px solid #d3e5d9; }
+.report-summary dd { margin: 4px 0 0; font-size: 1.35rem; font-weight: 700; color: var(--green-dark); }
+.report-table { width: 100%; border-collapse: collapse; font-size: .83rem; font-variant-numeric: tabular-nums; }
+.report-table th, .report-table td { border-bottom: 1px solid var(--line); padding: 9px 5px; text-align: right; }
+.report-table th:first-child { text-align: left; }
+.report-table th { font-weight: 500; }
+.report-table thead, .report-table th span { font-size: .76rem; color: #596b63; }
+.report-table th span { margin-left: 9px; }
+.report-table [aria-current] { color: var(--green-dark); font-weight: 700; }
+.report-table td:last-child { width: 45%; }
+.report-table progress {
+  float: left;
+  width: calc(100% - 5ch);
+  height: 7px;
+  margin: .45em 4px 0 0;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #edf2ef;
+  accent-color: var(--green);
+}
+.report-table progress::-webkit-progress-bar { background: #edf2ef; }
+.report-table progress::-webkit-progress-value { background: var(--green); border-radius: 6px; }
+.report-table progress::-moz-progress-bar { background: var(--green); border-radius: 6px; }
+@media (max-width: 420px) {
+  #report-dialog { padding: 18px; }
+  #export-report { width: 100%; }
+}

@@ -168,6 +168,7 @@
     $('week-chart').querySelectorAll('.chart-bar').forEach((el,i) => { el.style.height = Math.max(3, Math.round(stats.week[i].minutes/max*100)) + '%'; });
     $('week-chart').setAttribute('aria-label', stats.week.map(d => d.date + '：' + d.minutes + '分钟').join('；'));
     renderTasks(); renderTimer();
+    if ($('report-dialog').open) renderReport();
     if (view === 'planner') renderPlanner();
   }
 
@@ -358,12 +359,44 @@
     if ((event.key===KEY || event.key===null) && event.newValue!==lastRaw) { storageMode='conflict'; pauseTimer(); warning('另一个标签页已更改数据。请载入最新数据后继续，避免覆盖已有记录。',true); }
   });
 
+  function renderReport() {
+    const report = C.getFocusReport(state.sessions);
+    const { week, minutes, count, activeDays, excluded } = report;
+    const start = week[0].date;
+    const end = week[6].date;
+    $('report-range').textContent = start + ' 至 ' + end;
+    $('report-minutes').textContent = minutes;
+    $('report-count').textContent = count;
+    $('report-days').textContent = activeDays;
+    const peak = Math.max(1, ...week.map(day => day.minutes));
+    $('report-rows').innerHTML = week.map(day =>
+      '<tr' + (day.date === end ? ' aria-current="date"' : '') + '>' +
+      '<th scope="row">' + day.date.slice(5).replace('-', '/') +
+      '<span>' + (day.date === end ? '今天' : '周' + day.label) + '</span></th>' +
+      '<td>' + day.count + '</td><td><progress aria-hidden="true" max="' + peak +
+      '" value="' + day.minutes + '"></progress>' + day.minutes + '</td></tr>'
+    ).join('');
+    $('report-note').textContent = (excluded ? '已排除 ' + excluded + ' 条示例记录。' : '') +
+      (count ? '按本地日期统计，CSV 不含任务名或课程名。' : '近七天还没有专注记录。完成一次专注后即可导出周报。');
+    $('export-report').disabled = !count;
+    $('export-report').onclick = () => {
+      if (!count) return;
+      download('classflow-focus-' + start + '_' + end + '.csv', C.focusReportCSV(report), 'text/csv;charset=utf-8');
+      $('report-dialog').close();
+      toast('七天专注周报已导出。');
+    };
+  }
+  $('open-report').onclick = () => {
+    renderReport();
+    $('report-dialog').showModal();
+  };
+
   function download(filename, content, type) {
     const url = URL.createObjectURL(new Blob([content],{type})); const anchor = document.createElement('a');
     anchor.href=url; anchor.download=filename; document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url),15000);
   }
-  $('export-csv').onclick = () => { download('classflow-tasks-' + C.localDateKey() + '.csv', C.toCSV(state.tasks),'text/csv;charset=utf-8'); toast('任务清单已导出。CSV 不包含专注记录，请用 JSON 做完整备份。'); };
+  $('export-csv').onclick = () => { download('classflow-tasks-' + C.localDateKey() + '.csv', C.toCSV(state.tasks),'text/csv;charset=utf-8'); toast('任务清单已导出。请用 JSON 做完整备份。'); };
   $('backup-export').onclick = () => { download('classflow-backup-' + C.localDateKey() + '.json',JSON.stringify(state,null,2),'application/json;charset=utf-8'); toast('完整备份已导出，请妥善保存。'); };
   $('backup-import').onclick = () => { $('backup-file').value=''; $('backup-file').click(); };
   $('backup-file').onchange = async () => {
